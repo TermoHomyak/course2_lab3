@@ -1,0 +1,65 @@
+name: C++ CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Сборка (${{ matrix.preset }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            preset: linux-gcc
+            shell: bash
+          - os: windows-latest
+            preset: windows-gcc
+            shell: 'msys2 {0}'
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установка GCC и Ninja (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-boost
+
+      - name: Установка Ninja и Boost (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libboost-test-dev
+
+      - name: Версии инструментов
+        run: cmake --version && ninja --version && g++ --version
+
+      - name: Конфигурация
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Сборка
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Тесты
+        run: ctest --test-dir build/${{ matrix.preset }} --output-on-failure
+
+      - name: Загрузка бинарника
+        uses: actions/upload-artifact@v4
+        with:
+          name: course2_lab3-${{ matrix.preset }}
+          path: |
+            build/${{ matrix.preset }}/course2_lab3
+            build/${{ matrix.preset }}/course2_lab3.exe
+          if-no-files-found: error
